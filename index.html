@@ -129,7 +129,7 @@ nav a:nth-child(2),nav a:nth-child(3){display:none}
       <button class="btn" onclick="ask()">发送</button>
     </div>
     <div id="answer"></div>
-    <div class="notice">当前为本地演示版，正式 AI 对话功能将在后续接入。</div>
+    <div class="notice">由 DeepSeek AI 提供智能回答。请勿在聊天中输入密码、银行卡等敏感信息。</div>
   </div>
 </section>
 
@@ -140,25 +140,57 @@ nav a:nth-child(2),nav a:nth-child(3){display:none}
 </footer>
 
 <script>
-function ask(){
-  const q=document.getElementById("question").value.trim();
-  const box=document.getElementById("answer");
-  if(!q){alert("请先输入一个问题！");return;}
-  let reply="这是一个很好的问题！目前随身 AI 还处于演示阶段，真正的智能问答功能正在开发中。";
-  if(q.includes("截图")){
-    reply="Windows 电脑截图方法：\n\n1. 按下键盘 Win + Shift + S。\n2. 选择需要截图的区域。\n3. 截图会复制到剪贴板。\n4. 可以粘贴到微信、聊天窗口或画图中。";
-  }else if(q.includes("Wi-Fi")||q.includes("wifi")||q.includes("网络")){
-    reply="连接 Wi-Fi 的方法：\n\n1. 点击电脑右下角的网络图标。\n2. 找到你的 Wi-Fi 名称。\n3. 点击连接。\n4. 输入 Wi-Fi 密码。\n5. 等待连接成功。";
-  }else if(q.includes("安装")){
-    reply="安装软件的一般方法：\n\n1. 打开软件官方网站。\n2. 下载适合你电脑的安装程序。\n3. 双击下载的文件。\n4. 按照屏幕提示完成安装。\n\n注意：尽量从官方网站下载软件。";
-  }else if(q.includes("手机")){
-    reply="手机操作问题可以先告诉我：\n\n1. 你使用的是苹果手机还是安卓手机？\n2. 你想完成什么操作？\n\n我会根据你的情况给出步骤。";
+const chatHistory = [];
+
+async function ask(){
+  const input = document.getElementById("question");
+  const box = document.getElementById("answer");
+  const button = document.querySelector(".chat-input button");
+  const q = input.value.trim();
+
+  if(!q){
+    alert("请先输入一个问题！");
+    input.focus();
+    return;
   }
-  box.style.display="block";
-  box.textContent="🤖 随身 AI：\n\n"+reply;
+  if(button.disabled) return;
+
+  chatHistory.push({ role: "user", content: q });
+  input.value = "";
+  input.disabled = true;
+  button.disabled = true;
+  button.textContent = "思考中…";
+  box.style.display = "block";
+  box.textContent = "🤖 随身 AI：正在认真思考，请稍等……";
+
+  try {
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: chatHistory.slice(-12) })
+    });
+
+    const data = await response.json().catch(() => ({}));
+    if(!response.ok){
+      throw new Error(data.error || "暂时无法连接 AI 服务，请稍后再试。");
+    }
+    if(!data.reply) throw new Error("AI 暂时没有返回内容，请再试一次。");
+
+    chatHistory.push({ role: "assistant", content: data.reply });
+    box.textContent = "🤖 随身 AI：\n\n" + data.reply;
+  } catch(error) {
+    chatHistory.pop();
+    box.textContent = "🤖 随身 AI：\n\n" + (error.message || "网络连接失败，请检查网络后重试。");
+  } finally {
+    input.disabled = false;
+    button.disabled = false;
+    button.textContent = "发送";
+    input.focus();
+  }
 }
-document.getElementById("question").addEventListener("keydown",function(e){
-  if(e.key==="Enter")ask();
+
+document.getElementById("question").addEventListener("keydown", function(e){
+  if(e.key === "Enter") ask();
 });
 </script>
 
